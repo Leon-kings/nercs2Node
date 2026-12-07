@@ -1,0 +1,448 @@
+
+const User = require("../models/User");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+
+// GENERATE JWT TOKEN
+const generateToken = (userId) => {
+  return jwt.sign(
+    { id: userId },
+    process.env.JWT_SECRET,
+    { expiresIn: "7d" }
+  );
+};
+
+// RETURN SAFE USER DATA
+const userResponse = (user) => ({
+  _id: user._id,
+  fullName: user.fullName,
+  email: user.email,
+  phone: user.phone,
+  neighborhood: user.neighborhood,
+  role: user.role,
+  agreeToTerms: user.agreeToTerms,
+  isActive: user.isActive,
+  lastLogin: user.lastLogin,
+  createdAt: user.createdAt,
+  updatedAt: user.updatedAt,
+});
+
+
+// ========================================
+// REGISTER USER
+// POST /api/users/register
+// ========================================
+
+exports.registerUser = async (req, res) => {
+  try {
+    const {
+      fullName,
+      email,
+      phone,
+      neighborhood,
+      password,
+      confirmPassword,
+      agreeToTerms,
+    } = req.body;
+
+    if (
+      !fullName ||
+      !email ||
+      !phone ||
+      !neighborhood ||
+      !password ||
+      !confirmPassword
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "All fields are required",
+      });
+    }
+
+    if (fullName.trim().length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: "Full name must contain at least 3 characters",
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email",
+      });
+    }
+
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must contain at least 8 characters",
+      });
+    }
+
+    if (password !== confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Passwords do not match",
+      });
+    }
+
+    if (agreeToTerms !== true) {
+      return res.status(400).json({
+        success: false,
+        message: "Please accept the terms and conditions",
+      });
+    }
+
+    const existingUser = await User.findOne({
+      email: normalizedEmail,
+    });
+
+    if (existingUser) {
+      return res.status(409).json({
+        success: false,
+        message: "Email already registered",
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+
+    const user = await User.create({
+      fullName: fullName.trim(),
+      email: normalizedEmail,
+      phone: phone.trim(),
+      neighborhood: neighborhood.trim(),
+      password: hashedPassword,
+      role: "Resident",
+      agreeToTerms: true,
+    });
+
+    const token = generateToken(user._id);
+
+    return res.status(201).json({
+      success: true,
+      message: "Registration successful",
+      token,
+      data: userResponse(user),
+    });
+
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "Email already registered",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Registration failed",
+    });
+  }
+};
+
+
+// ========================================
+// LOGIN USER
+// POST /api/users/login
+// ========================================
+
+exports.loginUser = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: "Email and password are required",
+      });
+    }
+
+    const user = await User.findOne({
+      email: email.trim().toLowerCase(),
+    }).select("+password");
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid email or password",
+      });
+    }
+
+    if (!user.isActive) {
+      return res.status(403).json({
+        success: false,
+        message: "Your account has been deactivated",
+      });
+    }
+
+    const passwordMatch = await bcrypt.compare(
+      password,
+      user.password
+    );
+
+    if (!passwordMatch) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid email or password",
+      });
+    }
+
+    user.lastLogin = new Date();
+    await user.save();
+
+    const token = generateToken(user._id);
+
+    return res.status(200).json({
+      success: true,
+      message: "Login successful",
+      token,
+      data: userResponse(user),
+    });
+
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Login failed",
+    });
+  }
+};
+
+
+// ========================================
+// GET LOGGED-IN USER
+// GET /api/users/me
+// ========================================
+
+exports.getMe = async (req, res) => {
+  try {
+    return res.status(200).json({
+      success: true,
+      data: userResponse(req.user),
+    });
+
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Unable to retrieve user",
+    });
+  }
+};
+
+
+// ========================================
+// GET ALL USERS
+// GET /api/users
+// ADMIN ONLY
+// ========================================
+
+exports.getUsers = async (req, res) => {
+  try {
+    const users = await User.find()
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      total: users.length,
+      data: users.map(userResponse),
+    });
+
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to retrieve users",
+    });
+  }
+};
+
+
+// ========================================
+// GET SINGLE USER
+// GET /api/users/:id
+// ADMIN ONLY
+// ========================================
+
+exports.getUserById = async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: userResponse(user),
+    });
+
+  } catch (error) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid user ID",
+    });
+  }
+};
+
+
+// ========================================
+// UPDATE USER
+// PUT /api/users/:id
+// ADMIN ONLY
+// ========================================
+
+exports.updateUser = async (req, res) => {
+  try {
+    const {
+      fullName,
+      email,
+      phone,
+      neighborhood,
+      password,
+      confirmPassword,
+      agreeToTerms,
+      role,
+      isActive,
+    } = req.body;
+
+    const user = await User.findById(req.params.id)
+      .select("+password");
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    if (fullName !== undefined) {
+      if (typeof fullName !== "string" || fullName.trim().length < 3) {
+        return res.status(400).json({
+          success: false,
+          message: "Full name must contain at least 3 characters",
+        });
+      }
+
+      user.fullName = fullName.trim();
+    }
+
+    if (email !== undefined) {
+      const normalizedEmail = email.trim().toLowerCase();
+
+      const existingUser = await User.findOne({
+        email: normalizedEmail,
+        _id: { $ne: user._id },
+      });
+
+      if (existingUser) {
+        return res.status(409).json({
+          success: false,
+          message: "Email already registered",
+        });
+      }
+
+      user.email = normalizedEmail;
+    }
+
+    if (phone !== undefined) user.phone = phone.trim();
+
+    if (neighborhood !== undefined) {
+      user.neighborhood = neighborhood.trim();
+    }
+
+    if (agreeToTerms !== undefined) {
+      user.agreeToTerms = agreeToTerms;
+    }
+
+    if (role !== undefined) {
+      if (!["Resident", "Admin"].includes(role)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid user role",
+        });
+      }
+
+      user.role = role;
+    }
+
+    if (isActive !== undefined) {
+      user.isActive = isActive;
+    }
+
+    if (password) {
+      if (password.length < 8) {
+        return res.status(400).json({
+          success: false,
+          message: "Password must contain at least 8 characters",
+        });
+      }
+
+      if (password !== confirmPassword) {
+        return res.status(400).json({
+          success: false,
+          message: "Passwords do not match",
+        });
+      }
+
+      user.password = await bcrypt.hash(password, 12);
+    }
+
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "User updated successfully",
+      data: userResponse(user),
+    });
+
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "Email already registered",
+      });
+    }
+
+    return res.status(400).json({
+      success: false,
+      message: "Failed to update user",
+    });
+  }
+};
+
+
+// ========================================
+// DELETE USER
+// DELETE /api/users/:id
+// ADMIN ONLY
+// ========================================
+
+exports.deleteUser = async (req, res) => {
+  try {
+    const user = await User.findByIdAndDelete(req.params.id);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "User deleted successfully",
+    });
+
+  } catch (error) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid user ID",
+    });
+  }
+};

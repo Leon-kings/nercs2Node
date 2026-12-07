@@ -1,0 +1,210 @@
+
+const express = require("express");
+const mongoose = require("mongoose");
+const cors = require("cors");
+const dotenv = require("dotenv");
+const userRoutes = require('./routers/userRoutes')
+
+dotenv.config();
+
+// ==========================================
+// INITIALIZE APPLICATION
+// ==========================================
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+app.disable("x-powered-by");
+
+// ==========================================
+// GLOBAL MIDDLEWARE
+// ==========================================
+
+app.use(cors());
+
+app.use(express.json({ limit: "10kb" }));
+
+app.use(express.urlencoded({
+  extended: true,
+  limit: "10kb",
+}));
+
+// ==========================================
+// API HEALTH CHECK
+// ==========================================
+
+app.get("/", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Resident Management API is running",
+    status: "healthy",
+    database: mongoose.connection.readyState === 1
+      ? "connected"
+      : "disconnected",
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// ==========================================
+// API ROUTES
+// ==========================================
+
+app.use("/api/users", userRoutes);
+
+// ==========================================
+// HANDLE UNKNOWN ROUTES
+// ==========================================
+
+app.use((req, res, next) => {
+  const error = new Error(
+    `Route not found: ${req.method} ${req.originalUrl}`
+  );
+
+  error.statusCode = 404;
+  next(error);
+});
+
+// ==========================================
+// GLOBAL ERROR HANDLER
+// ==========================================
+
+app.use((error, req, res, next) => {
+  let statusCode = error.statusCode || 500;
+  let message = error.message || "Internal server error";
+
+  // Invalid JSON
+  if (
+    error instanceof SyntaxError &&
+    error.status === 400 &&
+    "body" in error
+  ) {
+    statusCode = 400;
+    message = "Invalid JSON request body";
+  }
+
+  // Invalid MongoDB ID
+  if (error.name === "CastError") {
+    statusCode = 400;
+    message = "Invalid resource ID";
+  }
+
+  // Duplicate database fields
+  if (error.code === 11000) {
+    statusCode = 409;
+    message = "This record already exists";
+  }
+
+  // Mongoose validation errors
+  if (error.name === "ValidationError") {
+    statusCode = 400;
+    message = Object.values(error.errors)
+      .map((item) => item.message)
+      .join(", ");
+  }
+
+  // Server-side logging
+  if (statusCode >= 500) {
+    console.error("[SERVER ERROR]", error);
+  }
+
+  return res.status(statusCode).json({
+    success: false,
+    message:
+      process.env.NODE_ENV === "production" && statusCode >= 500
+        ? "An unexpected server error occurred"
+        : message,
+  });
+});
+
+// ==========================================
+// DATABASE CONNECTION & SERVER STARTUP
+// ==========================================
+
+let server;
+
+const startServer = async () => {
+  try {
+    if (!process.env.MONGODB_URI) {
+      throw new Error("MONGODB_URI is missing from .env");
+    }
+
+    if (!process.env.JWT_SECRET) {
+      throw new Error("JWT_SECRET is missing from .env");
+    }
+
+    // Connect MongoDB
+    await mongoose.connect(process.env.MONGODB_URI);
+
+    console.log("\n====================================");
+    console.log("       DATABASE CONNECTED");
+    console.log("====================================");
+    console.log(`Database: ${mongoose.connection.name}`);
+
+    // Start Express server after successful connection
+    server = app.listen(PORT, "0.0.0.0", () => {
+      console.log("\n====================================");
+      console.log("    RESIDENT MANAGEMENT API");
+      console.log("====================================");
+      console.log(`Environment : ${process.env.NODE_ENV || "development"}`);
+      console.log(`Port        : ${PORT}`);
+      console.log(`Server      : http://localhost:${PORT}`);
+      console.log(`Users API   : http://localhost:${PORT}/api/users`);
+      console.log("====================================");
+      console.log("       SERVER STARTED SUCCESSFULLY");
+      console.log("====================================\n");
+    });
+
+  } catch (error) {
+    console.error("\n[STARTUP ERROR]", error.message);
+    process.exit(1);
+  }
+};
+
+// ==========================================
+// DATABASE ERROR HANDLING
+// ==========================================
+
+mongoose.connection.on("error", (error) => {
+  console.error("[MONGODB ERROR]", error.message);
+});
+
+mongoose.connection.on("disconnected", () => {
+  console.warn("[MONGODB] Database disconnected");
+});
+
+// ==========================================
+// GRACEFUL SERVER SHUTDOWN
+// ==========================================
+
+const shutdown = async (signal) => {
+  console.log(`\n[${signal}] Shutting down application...`);
+
+  try {
+    if (server) {
+      await new Promise((resolve, reject) => {
+        server.close((error) => {
+          if (error) reject(error);
+          else resolve();
+        });
+      });
+    }
+
+    await mongoose.disconnect();
+
+    console.log("[SHUTDOWN] Server closed successfully");
+    process.exit(0);
+
+  } catch (error) {
+    console.error("[SHUTDOWN ERROR]", error.message);
+    process.exit(1);
+  }
+};
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+// ==========================================
+// START APPLICATION
+// ==========================================
+
+startServer();
