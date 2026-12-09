@@ -3,7 +3,10 @@ const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
 const dotenv = require("dotenv");
-const userRoutes = require('./routers/userRoutes')
+const userRoutes = require('./routers/userRoutes');
+const contactRoutes = require("./routers/contactRoutes");
+const riskReportRoutes = require("./routers/riskReportRoutes");
+const notificationRoutes = require("./routers/notificationRoutes");
 
 dotenv.config();
 
@@ -50,6 +53,9 @@ app.get("/", (req, res) => {
 // ==========================================
 
 app.use("/api/users", userRoutes);
+app.use("/api/contact", contactRoutes);
+app.use("/api/risk-reports", riskReportRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 // ==========================================
 // HANDLE UNKNOWN ROUTES

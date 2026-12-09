@@ -1,0 +1,319 @@
+// controllers/riskReportController.js
+const RiskReport = require("../models/RiskReport");
+const { notify } = require("../services/notifications");
+
+const safe = (r) => ({
+  _id: r._id,
+  id: r._id,
+  reference: r.reference,
+  title: r.title,
+  category: r.category,
+  priority: r.priority,
+  status: r.status,
+  description: r.description,
+  location: r.location,
+  latitude: r.latitude,
+  longitude: r.longitude,
+  reporter: r.reporter,
+  reporterPhone: r.reporterPhone,
+  reporterEmail: r.reporterEmail,
+  responder: r.responder,
+  responderPhone: r.responderPhone,
+  submittedAt: r.createdAt,
+  updatedAt: r.updatedAt,
+});
+
+function genReference() {
+  const year = new Date().getFullYear();
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return `NER-${year}-${rand}`;
+}
+
+/* CREATE — POST /api/risk-reports */
+exports.createReport = async (req, res) => {
+  try {
+    const {
+      title,
+      category,
+      priority,
+      status,
+      description,
+      location,
+      latitude,
+      longitude,
+      reporter,
+      reporterPhone,
+    } = req.body;
+
+    if (
+      !title ||
+      !category ||
+      !description ||
+      !location ||
+      latitude === undefined ||
+      longitude === undefined ||
+      !reporter ||
+      !reporterPhone
+    ) {
+      return res
+        .status(400)
+        .json({ success: false, message: "All required fields must be provided" });
+    }
+
+    const reporterEmail = req.user.email.toLowerCase();
+
+    const report = await RiskReport.create({
+      reference: genReference(),
+      title: title.trim(),
+      category,
+      priority: priority || "Medium",
+      status: status || "Submitted",
+      description: description.trim(),
+      location: location.trim(),
+      latitude: Number(latitude),
+      longitude: Number(longitude),
+      reporter: reporter.trim(),
+      reporterPhone: reporterPhone.trim(),
+      reporterEmail,
+    });
+
+    // 🔔 In-app notification only
+    try {
+      await notify({
+        toEmail: reporterEmail,
+        type: "report_created",
+        title: `Report received: ${report.reference}`,
+        message: `Hi ${report.reporter}, we've received your report "${report.title}" (${report.reference}).\nStatus: ${report.status} · Priority: ${report.priority} · Location: ${report.location}. We'll notify you as things progress.`,
+        relatedReportId: report._id,
+        relatedReportReference: report.reference,
+      });
+    } catch (e) {
+      console.error("notify(created) failed:", e.message);
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: "Report submitted",
+      data: safe(report),
+    });
+  } catch (error) {
+    if (error.name === "ValidationError") {
+      const first = Object.values(error.errors)[0];
+      return res
+        .status(400)
+        .json({ success: false, message: first?.message || "Validation failed" });
+    }
+    console.error("createReport error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to create report" });
+  }
+};
+
+/* LIST ALL — GET /api/risk-reports (admin) */
+exports.getAllReports = async (req, res) => {
+  try {
+    const { q, priority, status, page = 1, limit = 50 } = req.query;
+    const filter = {};
+    if (priority && priority !== "all") filter.priority = priority;
+    if (status && status !== "all") filter.status = status;
+    if (q) {
+      filter.$or = [
+        { title: { $regex: q, $options: "i" } },
+        { reference: { $regex: q, $options: "i" } },
+        { location: { $regex: q, $options: "i" } },
+        { reporterEmail: { $regex: q, $options: "i" } },
+      ];
+    }
+    const pageN = Math.max(parseInt(page, 10) || 1, 1);
+    const limitN = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 200);
+
+    const [items, total] = await Promise.all([
+      RiskReport.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((pageN - 1) * limitN)
+        .limit(limitN),
+      RiskReport.countDocuments(filter),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      total,
+      page: pageN,
+      limit: limitN,
+      pages: Math.ceil(total / limitN),
+      data: items.map(safe),
+    });
+  } catch (err) {
+    console.error("getAllReports error:", err);
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to fetch reports" });
+  }
+};
+
+/* LIST MINE — GET /api/risk-reports/mine */
+exports.getMyReports = async (req, res) => {
+  try {
+    const items = await RiskReport.find({
+      reporterEmail: req.user.email.toLowerCase(),
+    }).sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      total: items.length,
+      data: items.map(safe),
+    });
+  } catch (err) {
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to fetch your reports" });
+  }
+};
+
+/* GET ONE — GET /api/risk-reports/:id */
+exports.getReportById = async (req, res) => {
+  try {
+    const report = await RiskReport.findById(req.params.id);
+    if (!report)
+      return res
+        .status(404)
+        .json({ success: false, message: "Report not found" });
+
+    const isOwner = report.reporterEmail === req.user.email.toLowerCase();
+    const isAdmin = req.user.role === "Admin";
+    if (!isOwner && !isAdmin)
+      return res
+        .status(403)
+        .json({ success: false, message: "Not allowed to view this report" });
+
+    return res.status(200).json({ success: true, data: safe(report) });
+  } catch {
+    return res
+      .status(400)
+      .json({ success: false, message: "Invalid report ID" });
+  }
+};
+
+/* UPDATE — PUT /api/risk-reports/:id */
+exports.updateReport = async (req, res) => {
+  try {
+    const report = await RiskReport.findById(req.params.id);
+    if (!report)
+      return res
+        .status(404)
+        .json({ success: false, message: "Report not found" });
+
+    const isOwner = report.reporterEmail === req.user.email.toLowerCase();
+    const isAdmin = req.user.role === "Admin";
+    if (!isOwner && !isAdmin)
+      return res
+        .status(403)
+        .json({ success: false, message: "Not allowed to edit this report" });
+
+    if (isOwner && !isAdmin) {
+      if (!["Submitted", "Under Review"].includes(report.status)) {
+        return res.status(403).json({
+          success: false,
+          message: "You can no longer edit this report; it's in progress",
+        });
+      }
+    }
+
+    const previousStatus = report.status;
+    const {
+      title,
+      category,
+      priority,
+      status,
+      description,
+      location,
+      latitude,
+      longitude,
+      reporter,
+      reporterPhone,
+      responder,
+      responderPhone,
+    } = req.body;
+
+    if (title !== undefined) report.title = title.trim();
+    if (category !== undefined) report.category = category;
+    if (priority !== undefined) report.priority = priority;
+    if (description !== undefined) report.description = description.trim();
+    if (location !== undefined) report.location = location.trim();
+    if (latitude !== undefined) report.latitude = Number(latitude);
+    if (longitude !== undefined) report.longitude = Number(longitude);
+    if (reporter !== undefined) report.reporter = reporter.trim();
+    if (reporterPhone !== undefined) report.reporterPhone = reporterPhone.trim();
+
+    if (isAdmin) {
+      if (status !== undefined) report.status = status;
+      if (responder !== undefined) report.responder = responder;
+      if (responderPhone !== undefined)
+        report.responderPhone = responderPhone;
+    }
+
+    await report.save();
+
+    if (previousStatus !== report.status) {
+      try {
+        await notify({
+          toEmail: report.reporterEmail,
+          type:
+            report.status === "Resolved"
+              ? "report_resolved"
+              : report.status === "Assigned"
+                ? "report_assigned"
+                : "report_status_changed",
+          title: `Status updated: ${report.reference} → ${report.status}`,
+          message: `Hi ${report.reporter}, your report "${report.title}" (${report.reference}) is now: ${report.status}. Location: ${report.location} · Priority: ${report.priority}.`,
+          relatedReportId: report._id,
+          relatedReportReference: report.reference,
+        });
+      } catch (e) {
+        console.error("notify(status) failed:", e.message);
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Report updated",
+      data: safe(report),
+    });
+  } catch (error) {
+    if (error.name === "ValidationError") {
+      const first = Object.values(error.errors)[0];
+      return res
+        .status(400)
+        .json({ success: false, message: first?.message || "Validation failed" });
+    }
+    return res
+      .status(400)
+      .json({ success: false, message: "Failed to update report" });
+  }
+};
+
+/* DELETE — DELETE /api/risk-reports/:id */
+exports.deleteReport = async (req, res) => {
+  try {
+    const report = await RiskReport.findById(req.params.id);
+    if (!report)
+      return res
+        .status(404)
+        .json({ success: false, message: "Report not found" });
+
+    const isOwner = report.reporterEmail === req.user.email.toLowerCase();
+    const isAdmin = req.user.role === "Admin";
+    if (!isOwner && !isAdmin)
+      return res
+        .status(403)
+        .json({ success: false, message: "Not allowed to delete this report" });
+
+    await report.deleteOne();
+    return res.status(200).json({ success: true, message: "Report deleted" });
+  } catch {
+    return res
+      .status(400)
+      .json({ success: false, message: "Failed to delete report" });
+  }
+};

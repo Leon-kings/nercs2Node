@@ -33,6 +33,118 @@ const userResponse = (user) => ({
 // POST /api/users/register
 // ========================================
 
+// exports.registerUser = async (req, res) => {
+//   try {
+//     const {
+//       fullName,
+//       email,
+//       phone,
+//       neighborhood,
+//       password,
+//       confirmPassword,
+//     } = req.body;
+
+//     if (
+//       !fullName ||
+//       !email ||
+//       !phone ||
+//       !neighborhood ||
+//       !password ||
+//       !confirmPassword
+//     ) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "All fields are required",
+//       });
+//     }
+
+//     if (fullName.trim().length < 3) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Full name must contain at least 3 characters",
+//       });
+//     }
+
+//     const normalizedEmail = email.trim().toLowerCase();
+
+//     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+//     if (!emailRegex.test(normalizedEmail)) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Please enter a valid email",
+//       });
+//     }
+
+//     if (password.length < 8) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Password must contain at least 8 characters",
+//       });
+//     }
+
+//     if (password !== confirmPassword) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Passwords do not match",
+//       });
+//     }
+
+//     if (agreeToTerms !== true) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Please accept the terms and conditions",
+//       });
+//     }
+
+//     const existingUser = await User.findOne({
+//       email: normalizedEmail,
+//     });
+
+//     if (existingUser) {
+//       return res.status(409).json({
+//         success: false,
+//         message: "Email already registered",
+//       });
+//     }
+
+//     const hashedPassword = await bcrypt.hash(password, 12);
+
+//     const user = await User.create({
+//       fullName: fullName.trim(),
+//       email: normalizedEmail,
+//       phone: phone.trim(),
+//       neighborhood: neighborhood.trim(),
+//       password: hashedPassword,
+//       role: "Resident",
+//       agreeToTerms: true,
+//     });
+
+//     const token = generateToken(user._id);
+
+//     return res.status(201).json({
+//       success: true,
+//       message: "Registration successful",
+//       token,
+//       data: userResponse(user),
+//     });
+
+//   } catch (error) {
+//     if (error.code === 11000) {
+//       return res.status(409).json({
+//         success: false,
+//         message: "Email already registered",
+//       });
+//     }
+
+//     return res.status(500).json({
+//       success: false,
+//       message: "Registration failed",
+//     });
+//   }
+// };
+
+
 exports.registerUser = async (req, res) => {
   try {
     const {
@@ -42,71 +154,42 @@ exports.registerUser = async (req, res) => {
       neighborhood,
       password,
       confirmPassword,
-      agreeToTerms,
+      agreeToTerms,          // ← add this
     } = req.body;
 
     if (
-      !fullName ||
-      !email ||
-      !phone ||
-      !neighborhood ||
-      !password ||
-      !confirmPassword
+      !fullName || !email || !phone || !neighborhood ||
+      !password || !confirmPassword
     ) {
-      return res.status(400).json({
-        success: false,
-        message: "All fields are required",
-      });
+      return res.status(400).json({ success: false, message: "All fields are required" });
     }
 
     if (fullName.trim().length < 3) {
-      return res.status(400).json({
-        success: false,
-        message: "Full name must contain at least 3 characters",
-      });
+      return res.status(400).json({ success: false, message: "Full name must contain at least 3 characters" });
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (!emailRegex.test(normalizedEmail)) {
-      return res.status(400).json({
-        success: false,
-        message: "Please enter a valid email",
-      });
+      return res.status(400).json({ success: false, message: "Please enter a valid email" });
     }
 
     if (password.length < 8) {
-      return res.status(400).json({
-        success: false,
-        message: "Password must contain at least 8 characters",
-      });
+      return res.status(400).json({ success: false, message: "Password must contain at least 8 characters" });
     }
 
     if (password !== confirmPassword) {
-      return res.status(400).json({
-        success: false,
-        message: "Passwords do not match",
-      });
+      return res.status(400).json({ success: false, message: "Passwords do not match" });
     }
 
     if (agreeToTerms !== true) {
-      return res.status(400).json({
-        success: false,
-        message: "Please accept the terms and conditions",
-      });
+      return res.status(400).json({ success: false, message: "Please accept the terms and conditions" });
     }
 
-    const existingUser = await User.findOne({
-      email: normalizedEmail,
-    });
-
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
-      return res.status(409).json({
-        success: false,
-        message: "Email already registered",
-      });
+      return res.status(409).json({ success: false, message: "Email already registered" });
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);
@@ -117,7 +200,7 @@ exports.registerUser = async (req, res) => {
       phone: phone.trim(),
       neighborhood: neighborhood.trim(),
       password: hashedPassword,
-      role: "Resident",
+      role: "Resident",          // never let client self-assign Admin
       agreeToTerms: true,
     });
 
@@ -127,24 +210,15 @@ exports.registerUser = async (req, res) => {
       success: true,
       message: "Registration successful",
       token,
-      data: userResponse(user),
+      data: userResponse(user),   // shape must match what App.tsx expects
     });
-
   } catch (error) {
     if (error.code === 11000) {
-      return res.status(409).json({
-        success: false,
-        message: "Email already registered",
-      });
+      return res.status(409).json({ success: false, message: "Email already registered" });
     }
-
-    return res.status(500).json({
-      success: false,
-      message: "Registration failed",
-    });
+    return res.status(500).json({ success: false, message: "Registration failed" });
   }
 };
-
 
 // ========================================
 // LOGIN USER
