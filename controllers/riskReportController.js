@@ -526,14 +526,21 @@ exports.createReport = async (req, res) => {
     }
 
     // CHECK AUTHENTICATED USER
-    const reporterEmail = req.user?.email?.trim().toLowerCase();
+const reporterEmail = req.user?.email?.trim().toLowerCase();
 
-    if (!reporterEmail) {
-      return res.status(401).json({
-        success: false,
-        message: "Authenticated user email is missing",
-      });
-    }
+if (!req.user) {
+  return res.status(401).json({
+    success: false,
+    message: "User authentication data is missing",
+  });
+}
+
+if (!reporterEmail) {
+  return res.status(400).json({
+    success: false,
+    message: "Authenticated user email is missing",
+  });
+}
 
     // CHECK COORDINATES
     const parsedLatitude = Number(latitude);

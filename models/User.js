@@ -10,10 +10,17 @@ const userSchema = new mongoose.Schema(
       maxlength: 100,
     },
 
+    // email: {
+    //   type: String,
+    //   required: true,
+    //   unique: true,
+    //   lowercase: true,
+    //   trim: true,
+    // },
+
     email: {
       type: String,
       required: true,
-      unique: true,
       lowercase: true,
       trim: true,
     },
