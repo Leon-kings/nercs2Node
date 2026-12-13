@@ -7,10 +7,12 @@ const {
   markRead,
   markAllRead,
   deleteNotification,
+  getNotifications,
 } = require("../controllers/notificationController");
 
 
 router.get("/me", getMyNotifications);
+router.get ("/", getNotifications);
 router.put("/read-all", markAllRead);
 router.put("/:id/read", markRead);
 router.delete("/:id", deleteNotification);

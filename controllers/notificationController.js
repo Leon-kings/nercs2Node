@@ -39,6 +39,28 @@ exports.getMyNotifications = async (req, res) => {
   }
 };
 
+exports.getNotifications = async (req, res) => {
+  try {
+    const items = await Notification.find({})
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      total: items.length,
+      unread: items.filter((n) => !n.isRead).length,
+      data: items.map(safe),
+    });
+
+  } catch (err) {
+    console.error("getMyNotifications error:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch notifications",
+    });
+  }
+};
+
 /* MARK ONE READ — PUT /api/notifications/:id/read */
 exports.markRead = async (req, res) => {
   try {
