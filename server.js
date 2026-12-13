@@ -549,11 +549,6 @@ const startServer = async () => {
     console.log("RESIDENT MANAGEMENT API SERVER STARTED");
     console.log("Port:", PORT);
     console.log("Host: 0.0.0.0");
-    console.log("Health: /health");
-    console.log("Users: /api/users");
-    console.log("Contacts: /api/contact");
-    console.log("Risk Reports: /api/risk-reports");
-    console.log("Notifications: /api/notifications");
     console.log("MongoDB: CONNECTED");
     console.log("================================================");
   });
