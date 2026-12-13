@@ -386,6 +386,95 @@ function genReference() {
    POST /api/risk-reports
 ============================================================ */
 
+// exports.createReport = async (req, res) => {
+//   try {
+//     const {
+//       title,
+//       category,
+//       priority,
+//       status,
+//       description,
+//       location,
+//       latitude,
+//       longitude,
+//       reporter,
+//       reporterPhone,
+//     } = req.body;
+
+//     if (
+//       !title ||
+//       !category ||
+//       !description ||
+//       !location ||
+//       latitude === undefined ||
+//       longitude === undefined ||
+//       !reporter ||
+//       !reporterPhone
+//     ) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "All required fields must be provided",
+//       });
+//     }
+
+//     const reporterEmail = req.user.email.toLowerCase();
+
+//     const report = await RiskReport.create({
+//       reference: genReference(),
+//       title: title.trim(),
+//       category,
+//       priority: priority || "Medium",
+//       status: status || "Submitted",
+//       description: description.trim(),
+//       location: location.trim(),
+//       latitude: Number(latitude),
+//       longitude: Number(longitude),
+//       reporter: reporter.trim(),
+//       reporterPhone: reporterPhone.trim(),
+//       reporterEmail,
+//     });
+
+//     // IN-APP NOTIFICATION
+
+//     try {
+//       await notify({
+//         toEmail: reporterEmail,
+//         type: "report_created",
+//         title: `Report received: ${report.reference}`,
+//         message: `Hi ${report.reporter}, we've received your report "${report.title}" (${report.reference}). Status: ${report.status} · Priority: ${report.priority} · Location: ${report.location}. We'll notify you as things progress.`,
+//         relatedReportId: report._id,
+//         relatedReportReference: report.reference,
+//       });
+//     } catch (e) {
+//       console.error("notify(created) failed:", e.message);
+//     }
+
+//     return res.status(201).json({
+//       success: true,
+//       message: "Report submitted",
+//       data: safe(report),
+//     });
+
+//   } catch (error) {
+//     if (error.name === "ValidationError") {
+//       const first = Object.values(error.errors)[0];
+
+//       return res.status(400).json({
+//         success: false,
+//         message: first?.message || "Validation failed",
+//       });
+//     }
+
+//     console.error("createReport error:", error);
+
+//     return res.status(500).json({
+//       success: false,
+//       message: "Failed to create report",
+//     });
+//   }
+// };
+
+
 exports.createReport = async (req, res) => {
   try {
     const {
@@ -401,6 +490,7 @@ exports.createReport = async (req, res) => {
       reporterPhone,
     } = req.body;
 
+    // CHECK REQUIRED FIELDS
     if (
       !title ||
       !category ||
@@ -417,8 +507,49 @@ exports.createReport = async (req, res) => {
       });
     }
 
-    const reporterEmail = req.user.email.toLowerCase();
+    // CHECK STRING FIELDS
+    const stringFields = {
+      title,
+      description,
+      location,
+      reporter,
+      reporterPhone,
+    };
 
+    for (const [field, value] of Object.entries(stringFields)) {
+      if (typeof value !== "string" || !value.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: `${field} must be a valid non-empty string`,
+        });
+      }
+    }
+
+    // CHECK AUTHENTICATED USER
+    const reporterEmail = req.user?.email?.trim().toLowerCase();
+
+    if (!reporterEmail) {
+      return res.status(401).json({
+        success: false,
+        message: "Authenticated user email is missing",
+      });
+    }
+
+    // CHECK COORDINATES
+    const parsedLatitude = Number(latitude);
+    const parsedLongitude = Number(longitude);
+
+    if (
+      !Number.isFinite(parsedLatitude) ||
+      !Number.isFinite(parsedLongitude)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Latitude and longitude must be valid numbers",
+      });
+    }
+
+    // CREATE REPORT
     const report = await RiskReport.create({
       reference: genReference(),
       title: title.trim(),
@@ -427,15 +558,14 @@ exports.createReport = async (req, res) => {
       status: status || "Submitted",
       description: description.trim(),
       location: location.trim(),
-      latitude: Number(latitude),
-      longitude: Number(longitude),
+      latitude: parsedLatitude,
+      longitude: parsedLongitude,
       reporter: reporter.trim(),
       reporterPhone: reporterPhone.trim(),
       reporterEmail,
     });
 
     // IN-APP NOTIFICATION
-
     try {
       await notify({
         toEmail: reporterEmail,
@@ -446,7 +576,7 @@ exports.createReport = async (req, res) => {
         relatedReportReference: report.reference,
       });
     } catch (e) {
-      console.error("notify(created) failed:", e.message);
+      console.error("notify(created) failed:", e);
     }
 
     return res.status(201).json({
@@ -456,6 +586,14 @@ exports.createReport = async (req, res) => {
     });
 
   } catch (error) {
+    console.error("=================================");
+    console.error("CREATE REPORT ERROR");
+    console.error("Name:", error.name);
+    console.error("Message:", error.message);
+    console.error("Code:", error.code);
+    console.error("Errors:", error.errors);
+    console.error("=================================");
+
     if (error.name === "ValidationError") {
       const first = Object.values(error.errors)[0];
 
@@ -465,11 +603,20 @@ exports.createReport = async (req, res) => {
       });
     }
 
-    console.error("createReport error:", error);
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "A report with this reference already exists",
+      });
+    }
 
     return res.status(500).json({
       success: false,
       message: "Failed to create report",
+      error:
+        process.env.NODE_ENV === "development"
+          ? error.message
+          : undefined,
     });
   }
 };
