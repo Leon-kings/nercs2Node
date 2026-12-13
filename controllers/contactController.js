@@ -463,6 +463,48 @@ exports.getContactById = async (req, res) => {
    GET /api/contact/:email
    RESIDENT / ADMIN
    ======================================== */
+// exports.getContactsByEmail = async (req, res) => {
+//   try {
+//     const email = req.params.email?.trim().toLowerCase();
+
+//     if (!email) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Email is required",
+//       });
+//     }
+
+//     const isAdmin = req.user?.role === "Admin";
+//     const userEmail = req.user?.email?.trim().toLowerCase();
+
+//     // Residents can only retrieve their own messages
+//     if (!isAdmin && email !== userEmail) {
+//       return res.status(403).json({
+//         success: false,
+//         message: "You are not authorized to access these messages",
+//       });
+//     }
+
+//     const contacts = await Contact.find({
+//       email,
+//     }).sort({ createdAt: -1 });
+
+//     return res.status(200).json({
+//       success: true,
+//       total: contacts.length,
+//       data: contacts.map(contactResponse),
+//     });
+//   } catch (error) {
+//     console.error("getContactsByEmail error:", error);
+
+//     return res.status(500).json({
+//       success: false,
+//       message: "Failed to retrieve contact messages",
+//     });
+//   }
+// };
+
+
 exports.getContactsByEmail = async (req, res) => {
   try {
     const email = req.params.email?.trim().toLowerCase();
@@ -471,17 +513,6 @@ exports.getContactsByEmail = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Email is required",
-      });
-    }
-
-    const isAdmin = req.user?.role === "Admin";
-    const userEmail = req.user?.email?.trim().toLowerCase();
-
-    // Residents can only retrieve their own messages
-    if (!isAdmin && email !== userEmail) {
-      return res.status(403).json({
-        success: false,
-        message: "You are not authorized to access these messages",
       });
     }
 
@@ -494,6 +525,7 @@ exports.getContactsByEmail = async (req, res) => {
       total: contacts.length,
       data: contacts.map(contactResponse),
     });
+
   } catch (error) {
     console.error("getContactsByEmail error:", error);
 
@@ -503,6 +535,7 @@ exports.getContactsByEmail = async (req, res) => {
     });
   }
 };
+
 
 /* ========================================
    UPDATE CONTACT (status / notes)
