@@ -11,7 +11,7 @@ const {
 } = require("../controllers/notificationController");
 
 
-router.get("/me", getMyNotifications);
+router.get("/:email", getMyNotifications);
 router.get ("/", getNotifications);
 router.put("/read-all", markAllRead);
 router.put("/:id/read", markRead);

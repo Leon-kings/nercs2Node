@@ -17,13 +17,17 @@ const safe = (n) => ({
 /* GET MINE — GET /api/notifications/me */
 exports.getMyNotifications = async (req, res) => {
   try {
-    const email = req.user.email.toLowerCase();
+    const email = req.params.email.toLowerCase();
     const { unreadOnly } = req.query;
 
     const filter = { toEmail: email };
-    if (unreadOnly === "true") filter.isRead = false;
 
-    const items = await Notification.find(filter).sort({ createdAt: -1 });
+    if (unreadOnly === "true") {
+      filter.isRead = false;
+    }
+
+    const items = await Notification.find(filter)
+      .sort({ createdAt: -1 });
 
     return res.status(200).json({
       success: true,
@@ -31,11 +35,14 @@ exports.getMyNotifications = async (req, res) => {
       unread: items.filter((n) => !n.isRead).length,
       data: items.map(safe),
     });
+
   } catch (err) {
     console.error("getMyNotifications error:", err);
-    return res
-      .status(500)
-      .json({ success: false, message: "Failed to fetch notifications" });
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch notifications",
+    });
   }
 };
 
