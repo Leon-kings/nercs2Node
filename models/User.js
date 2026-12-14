@@ -10,14 +10,6 @@ const userSchema = new mongoose.Schema(
       maxlength: 100,
     },
 
-    // email: {
-    //   type: String,
-    //   required: true,
-    //   unique: true,
-    //   lowercase: true,
-    //   trim: true,
-    // },
-
     email: {
       type: String,
       required: true,
@@ -46,7 +38,7 @@ const userSchema = new mongoose.Schema(
 
     role: {
       type: String,
-      enum: ["Resident", "Admin"],
+      enum: ["Resident", "Administrator","Responder","EmergencyCoordinator"],
       default: "Resident",
     },
 

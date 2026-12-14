@@ -37,7 +37,7 @@ const {
   getUsers,
   getUserById,
   updateUser,
-  deleteUser,
+  deleteUser,updateUserRole
 } = require("../controllers/userController");
 
 /* ---------- AUTH (public + protected) ---------- */
@@ -50,5 +50,6 @@ router.get("/", getUsers); // (add admin guard later)
 router.get("/:id", getUserById);
 router.put("/:id", updateUser);
 router.delete("/:id", deleteUser);
+router.put("/:id/role", updateUserRole);
 
 module.exports = router;
