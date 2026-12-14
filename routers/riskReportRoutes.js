@@ -98,6 +98,6 @@ router.get("/:id", getReportById);
 router.put("/:id", protect, updateReport);
 
 // DELETE
-router.delete("/:id", protect, deleteReport);
+router.delete("/:id", deleteReport);
 
 module.exports = router;
