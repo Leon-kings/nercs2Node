@@ -113,17 +113,91 @@ exports.registerUser = async (req, res) => {
 // POST /api/users/login
 // ========================================
 
+// exports.loginUser = async (req, res) => {
+//   try {
+//     const { email, password } = req.body;
+
+//     if (!email || !password) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Email and password are required",
+//       });
+//     }
+
+//     const user = await User.findOne({
+//       email: email.trim().toLowerCase(),
+//     }).select("+password");
+
+//     if (!user) {
+//       return res.status(401).json({
+//         success: false,
+//         message: "Invalid email or password",
+//       });
+//     }
+
+//     if (!user.isActive) {
+//       return res.status(403).json({
+//         success: false,
+//         message: "Your account has been deactivated",
+//       });
+//     }
+
+//     const passwordMatch = await bcrypt.compare(
+//       password,
+//       user.password
+//     );
+
+//     if (!passwordMatch) {
+//       return res.status(401).json({
+//         success: false,
+//         message: "Invalid email or password",
+//       });
+//     }
+
+//     user.lastLogin = new Date();
+//     await user.save();
+
+//     const token = generateToken(user._id);
+
+//     return res.status(200).json({
+//       success: true,
+//       message: "Login successful",
+//       token,
+//       data: userResponse(user),
+//     });
+
+//   } catch (error) {
+//     return res.status(500).json({
+//       success: false,
+//       message: "Login failed",
+//     });
+//   }
+// };
+
+
 exports.loginUser = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    // VALIDATE INPUT
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !email.trim() ||
+      !password
+    ) {
       return res.status(400).json({
         success: false,
         message: "Email and password are required",
       });
     }
 
+    // CHECK JWT SECRET
+    if (!process.env.JWT_SECRET) {
+      throw new Error("JWT_SECRET is missing from environment variables");
+    }
+
+    // FIND USER
     const user = await User.findOne({
       email: email.trim().toLowerCase(),
     }).select("+password");
@@ -135,13 +209,20 @@ exports.loginUser = async (req, res) => {
       });
     }
 
-    if (!user.isActive) {
+    // CHECK PASSWORD EXISTENCE
+    if (!user.password) {
+      throw new Error("User password is missing from database");
+    }
+
+    // CHECK ACCOUNT STATUS
+    if (user.isActive === false) {
       return res.status(403).json({
         success: false,
         message: "Your account has been deactivated",
       });
     }
 
+    // VERIFY PASSWORD
     const passwordMatch = await bcrypt.compare(
       password,
       user.password
@@ -154,11 +235,14 @@ exports.loginUser = async (req, res) => {
       });
     }
 
+    // UPDATE LAST LOGIN
     user.lastLogin = new Date();
     await user.save();
 
+    // GENERATE TOKEN
     const token = generateToken(user._id);
 
+    // RETURN USER RESPONSE
     return res.status(200).json({
       success: true,
       message: "Login successful",
@@ -167,9 +251,15 @@ exports.loginUser = async (req, res) => {
     });
 
   } catch (error) {
+    // SHOW ACTUAL ERROR IN RENDER LOGS
+    console.error("LOGIN ERROR:", error);
+
     return res.status(500).json({
       success: false,
       message: "Login failed",
+      error: process.env.NODE_ENV === "development"
+        ? error.message
+        : undefined,
     });
   }
 };
@@ -378,6 +468,58 @@ exports.updateUser = async (req, res) => {
   }
 };
 
+exports.updateUserRole = async (req, res) => {
+  try {
+    const { role } = req.body;
+
+    const user = await User.findById(req.params.id);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    if (role === undefined || role === null || role.trim() === "") {
+      return res.status(400).json({
+        success: false,
+        message: "User role is required",
+      });
+    }
+
+    const allowedRoles = [
+      "Resident",
+      "EmergencyCoordinator",
+      "Responder",
+      "Administrator",
+    ];
+
+    if (!allowedRoles.includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid user role",
+        allowedRoles,
+      });
+    }
+
+    user.role = role;
+
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "User role updated successfully",
+      data: userResponse(user),
+    });
+
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update user role",
+    });
+  }
+};
 
 // ========================================
 // DELETE USER
