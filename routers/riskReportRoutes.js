@@ -78,9 +78,10 @@ const {
   getReportReplies,
 } = require("../controllers/riskReportController");
 
+const { protect } = require("../middleware/authMiddleware");
 
 // CREATE
-router.post("/", createReport);
+router.post("/", protect, createReport);
 
 // LIST
 router.get("/:email", getMyReports);
@@ -94,7 +95,7 @@ router.get("/:id/replies", getReportReplies);
 router.get("/:id", getReportById);
 
 // UPDATE
-router.put("/:id", updateReport);
+router.put("/:id", protect, updateReport);
 
 // DELETE
 router.delete("/:id", deleteReport);
