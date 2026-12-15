@@ -95,7 +95,7 @@ router.get("/:id/replies", getReportReplies);
 router.get("/:id", getReportById);
 
 // UPDATE
-router.put("/:id", protect, updateReport);
+router.put("/:id", updateReport);
 
 // DELETE
 router.delete("/:id", deleteReport);

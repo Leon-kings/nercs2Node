@@ -778,6 +778,150 @@ exports.getReportById = async (req, res) => {
    PUT /api/risk-reports/:id
 ============================================================ */
 
+// exports.updateReport = async (req, res) => {
+//   try {
+//     const report = await RiskReport.findById(req.params.id);
+
+//     if (!report) {
+//       return res.status(404).json({
+//         success: false,
+//         message: "Report not found",
+//       });
+//     }
+
+//     const isOwner =
+//       report.reporterEmail === req.user.email.toLowerCase();
+
+//     const isAdmin = req.user.role === "Admin";
+
+//     if (!isOwner && !isAdmin) {
+//       return res.status(403).json({
+//         success: false,
+//         message: "Not allowed to edit this report",
+//       });
+//     }
+
+//     if (isOwner && !isAdmin) {
+//       if (!["Submitted", "Under Review"].includes(report.status)) {
+//         return res.status(403).json({
+//           success: false,
+//           message: "You can no longer edit this report; it's in progress",
+//         });
+//       }
+//     }
+
+//     const previousStatus = report.status;
+
+//     const {
+//       title,
+//       category,
+//       priority,
+//       status,
+//       description,
+//       location,
+//       latitude,
+//       longitude,
+//       reporter,
+//       reporterPhone,
+//       responder,
+//       responderPhone,
+//     } = req.body;
+
+//     if (title !== undefined) report.title = title.trim();
+
+//     if (category !== undefined) report.category = category;
+
+//     if (priority !== undefined) report.priority = priority;
+
+//     if (description !== undefined) {
+//       report.description = description.trim();
+//     }
+
+//     if (location !== undefined) {
+//       report.location = location.trim();
+//     }
+
+//     if (latitude !== undefined) {
+//       report.latitude = Number(latitude);
+//     }
+
+//     if (longitude !== undefined) {
+//       report.longitude = Number(longitude);
+//     }
+
+//     if (reporter !== undefined) {
+//       report.reporter = reporter.trim();
+//     }
+
+//     if (reporterPhone !== undefined) {
+//       report.reporterPhone = reporterPhone.trim();
+//     }
+
+//     if (isAdmin) {
+//       if (status !== undefined) report.status = status;
+
+//       if (responder !== undefined) {
+//         report.responder = responder;
+//       }
+
+//       if (responderPhone !== undefined) {
+//         report.responderPhone = responderPhone;
+//       }
+//     }
+
+//     await report.save();
+
+//     // NOTIFY RESIDENT WHEN STATUS CHANGES
+
+//     if (previousStatus !== report.status) {
+//       try {
+//         await notify({
+//           toEmail: report.reporterEmail,
+//           type:
+//             report.status === "Resolved"
+//               ? "report_resolved"
+//               : report.status === "Assigned"
+//                 ? "report_assigned"
+//                 : "report_status_changed",
+
+//           title: `Status updated: ${report.reference} → ${report.status}`,
+
+//           message: `Hi ${report.reporter}, your report "${report.title}" (${report.reference}) is now: ${report.status}. Location: ${report.location} · Priority: ${report.priority}.`,
+
+//           relatedReportId: report._id,
+//           relatedReportReference: report.reference,
+//         });
+
+//       } catch (e) {
+//         console.error("notify(status) failed:", e.message);
+//       }
+//     }
+
+//     return res.status(200).json({
+//       success: true,
+//       message: "Report updated",
+//       data: safe(report),
+//     });
+
+//   } catch (error) {
+//     if (error.name === "ValidationError") {
+//       const first = Object.values(error.errors)[0];
+
+//       return res.status(400).json({
+//         success: false,
+//         message: first?.message || "Validation failed",
+//       });
+//     }
+
+//     console.error("updateReport error:", error);
+
+//     return res.status(400).json({
+//       success: false,
+//       message: "Failed to update report",
+//     });
+//   }
+// };
+
 exports.updateReport = async (req, res) => {
   try {
     const report = await RiskReport.findById(req.params.id);
@@ -787,27 +931,6 @@ exports.updateReport = async (req, res) => {
         success: false,
         message: "Report not found",
       });
-    }
-
-    const isOwner =
-      report.reporterEmail === req.user.email.toLowerCase();
-
-    const isAdmin = req.user.role === "Admin";
-
-    if (!isOwner && !isAdmin) {
-      return res.status(403).json({
-        success: false,
-        message: "Not allowed to edit this report",
-      });
-    }
-
-    if (isOwner && !isAdmin) {
-      if (!["Submitted", "Under Review"].includes(report.status)) {
-        return res.status(403).json({
-          success: false,
-          message: "You can no longer edit this report; it's in progress",
-        });
-      }
     }
 
     const previousStatus = report.status;
@@ -825,73 +948,45 @@ exports.updateReport = async (req, res) => {
       reporterPhone,
       responder,
       responderPhone,
-    } = req.body;
+      adminNotes,
+    } = req.body || {};
 
-    if (title !== undefined) report.title = title.trim();
-
+    if (title !== undefined) report.title = String(title).trim();
     if (category !== undefined) report.category = category;
-
     if (priority !== undefined) report.priority = priority;
-
-    if (description !== undefined) {
-      report.description = description.trim();
-    }
-
-    if (location !== undefined) {
-      report.location = location.trim();
-    }
-
-    if (latitude !== undefined) {
-      report.latitude = Number(latitude);
-    }
-
-    if (longitude !== undefined) {
-      report.longitude = Number(longitude);
-    }
-
-    if (reporter !== undefined) {
-      report.reporter = reporter.trim();
-    }
-
-    if (reporterPhone !== undefined) {
-      report.reporterPhone = reporterPhone.trim();
-    }
-
-    if (isAdmin) {
-      if (status !== undefined) report.status = status;
-
-      if (responder !== undefined) {
-        report.responder = responder;
-      }
-
-      if (responderPhone !== undefined) {
-        report.responderPhone = responderPhone;
-      }
-    }
+    if (description !== undefined)
+      report.description = String(description).trim();
+    if (location !== undefined) report.location = String(location).trim();
+    if (latitude !== undefined) report.latitude = Number(latitude);
+    if (longitude !== undefined) report.longitude = Number(longitude);
+    if (reporter !== undefined) report.reporter = String(reporter).trim();
+    if (reporterPhone !== undefined)
+      report.reporterPhone = String(reporterPhone).trim();
+    if (status !== undefined) report.status = status;
+    if (responder !== undefined) report.responder = responder;
+    if (responderPhone !== undefined)
+      report.responderPhone = responderPhone;
+    if (adminNotes !== undefined) report.adminNotes = adminNotes;
 
     await report.save();
 
-    // NOTIFY RESIDENT WHEN STATUS CHANGES
-
     if (previousStatus !== report.status) {
       try {
+        const type =
+          report.status === "Resolved"
+            ? "report_resolved"
+            : report.status === "Assigned"
+              ? "report_assigned"
+              : "report_status_changed";
+
         await notify({
           toEmail: report.reporterEmail,
-          type:
-            report.status === "Resolved"
-              ? "report_resolved"
-              : report.status === "Assigned"
-                ? "report_assigned"
-                : "report_status_changed",
-
+          type,
           title: `Status updated: ${report.reference} → ${report.status}`,
-
           message: `Hi ${report.reporter}, your report "${report.title}" (${report.reference}) is now: ${report.status}. Location: ${report.location} · Priority: ${report.priority}.`,
-
           relatedReportId: report._id,
           relatedReportReference: report.reference,
         });
-
       } catch (e) {
         console.error("notify(status) failed:", e.message);
       }
@@ -900,13 +995,17 @@ exports.updateReport = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Report updated",
-      data: safe(report),
+      data: typeof safe === "function"
+        ? safe(report)
+        : (() => {
+            const o = report.toObject ? report.toObject() : report;
+            delete o.__v;
+            return o;
+          })(),
     });
-
   } catch (error) {
     if (error.name === "ValidationError") {
       const first = Object.values(error.errors)[0];
-
       return res.status(400).json({
         success: false,
         message: first?.message || "Validation failed",
@@ -914,7 +1013,6 @@ exports.updateReport = async (req, res) => {
     }
 
     console.error("updateReport error:", error);
-
     return res.status(400).json({
       success: false,
       message: "Failed to update report",
