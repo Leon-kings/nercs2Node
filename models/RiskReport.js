@@ -1,5 +1,46 @@
-// // models/RiskReport.js
+
 // const mongoose = require("mongoose");
+
+// /* ============================================================
+//    REPLY SCHEMA
+// ============================================================ */
+
+// const replySchema = new mongoose.Schema(
+//   {
+//     sender: {
+//       type: String,
+//       required: true,
+//       enum: ["user", "admin"],
+//     },
+//     senderName: {
+//       type: String,
+//       required: true,
+//       trim: true,
+//     },
+//     senderEmail: {
+//       type: String,
+//       required: true,
+//       trim: true,
+//       lowercase: true,
+//     },
+//     message: {
+//       type: String,
+//       required: [true, "Reply message is required"],
+//       trim: true,
+//       minlength: [1, "Reply cannot be empty"],
+//       maxlength: [2000, "Reply must be under 2000 characters"],
+//     },
+//     createdAt: {
+//       type: Date,
+//       default: Date.now,
+//     },
+//   },
+//   { _id: true }
+// );
+
+// /* ============================================================
+//    RISK REPORT SCHEMA
+// ============================================================ */
 
 // const riskReportSchema = new mongoose.Schema(
 //   {
@@ -85,9 +126,22 @@
 //     },
 //     responder: { type: String, trim: true, default: null },
 //     responderPhone: { type: String, trim: true, default: null },
+
+//     /* ========================================================
+//        TWO-WAY MESSAGING
+//     ======================================================== */
+
+//     replies: {
+//       type: [replySchema],
+//       default: [],
+//     },
 //   },
 //   { timestamps: true },
 // );
+
+// /* ============================================================
+//    INDEXES
+// ============================================================ */
 
 // riskReportSchema.index({ createdAt: -1 });
 // riskReportSchema.index({ reporterEmail: 1, createdAt: -1 });
@@ -100,18 +154,21 @@
 
 
 
+
+
+
+
 const mongoose = require("mongoose");
 
 /* ============================================================
-   REPLY SCHEMA
-============================================================ */
-
+   REPLY SUB-SCHEMA (embedded in a risk report)
+   ============================================================ */
 const replySchema = new mongoose.Schema(
   {
     sender: {
       type: String,
       required: true,
-      enum: ["user", "admin"],
+      enum: ["user", "admin"], // who wrote the reply
     },
     senderName: {
       type: String,
@@ -141,11 +198,18 @@ const replySchema = new mongoose.Schema(
 
 /* ============================================================
    RISK REPORT SCHEMA
-============================================================ */
-
+   ============================================================ */
 const riskReportSchema = new mongoose.Schema(
   {
-    reference: { type: String, required: true, unique: true, trim: true },
+    // ---- Identity ----
+    reference: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+    },
+
+    // ---- Incident details ----
     title: {
       type: String,
       required: [true, "Title is required"],
@@ -194,7 +258,13 @@ const riskReportSchema = new mongoose.Schema(
       minlength: [10, "Description must be at least 10 characters"],
       maxlength: [2000, "Description must be under 2000 characters"],
     },
-    location: { type: String, required: true, trim: true },
+
+    // ---- Location ----
+    location: {
+      type: String,
+      required: true,
+      trim: true,
+    },
     latitude: {
       type: Number,
       required: true,
@@ -207,7 +277,13 @@ const riskReportSchema = new mongoose.Schema(
       min: [-180, "Longitude must be between -180 and 180"],
       max: [180, "Longitude must be between -180 and 180"],
     },
-    reporter: { type: String, required: true, trim: true },
+
+    // ---- Reporter ----
+    reporter: {
+      type: String,
+      required: true,
+      trim: true,
+    },
     reporterPhone: {
       type: String,
       required: true,
@@ -225,25 +301,31 @@ const riskReportSchema = new mongoose.Schema(
       lowercase: true,
       index: true,
     },
-    responder: { type: String, trim: true, default: null },
-    responderPhone: { type: String, trim: true, default: null },
 
-    /* ========================================================
-       TWO-WAY MESSAGING
-    ======================================================== */
+    // ---- Assigned responder team (set when an admin dispatches) ----
+    responder: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    responderPhone: {
+      type: String,
+      trim: true,
+      default: null,
+    },
 
+    // ---- Two-way messaging ----
     replies: {
       type: [replySchema],
       default: [],
     },
   },
-  { timestamps: true },
+  { timestamps: true }
 );
 
 /* ============================================================
    INDEXES
-============================================================ */
-
+   ============================================================ */
 riskReportSchema.index({ createdAt: -1 });
 riskReportSchema.index({ reporterEmail: 1, createdAt: -1 });
 riskReportSchema.index({ status: 1, priority: 1 });
